@@ -1,0 +1,283 @@
+// EcoQuest RPG Database Schema
+// Comprehensive schema for gamified smart home energy management
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User management
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  username      String   @unique
+  passwordHash  String   @map("password_hash")
+  avatarUrl     String?  @map("avatar_url")
+  firstName     String?  @map("first_name")
+  lastName      String?  @map("last_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  isActive      Boolean  @default(true) @map("is_active")
+  emailVerified Boolean  @default(false) @map("email_verified")
+  lastLogin     DateTime? @map("last_login")
+
+  // Relations
+  gameProfile      GameProfile?
+  quests           Quest[]
+  userAchievements UserAchievement[]
+  smartDevices     SmartDevice[]
+  energyReadings   EnergyReading[]
+  deviceActions    DeviceAction[]
+  environmentalData EnvironmentalData[]
+  userSettings     UserSettings?
+  gameStatistics   GameStatistics[]
+
+  @@map("users")
+}
+
+// Game progression and profile
+model GameProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique @map("user_id")
+  level            Int      @default(1)
+  xp               Int      @default(0)
+  totalPoints      Int      @default(0) @map("total_points")
+  currentStreak    Int      @default(0) @map("current_streak")
+  longestStreak    Int      @default(0) @map("longest_streak")
+  energyGoal       Float    @default(50.0) @map("energy_goal")
+  co2Goal          Float    @default(25.0) @map("co2_goal")
+  costSavingsGoal  Float    @default(100.0) @map("cost_savings_goal")
+  title            String?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("game_profiles")
+}
+
+// Quest system
+model Quest {
+  id                 String      @id @default(cuid())
+  userId             String      @map("user_id")
+  title              String
+  description        String?
+  type               String      // energy_optimization, device_control, etc.
+  difficulty         String      @default("medium") // easy, medium, hard, legendary
+  category           String?
+  status             String      @default("active") // active, completed, failed, expired
+  progressPercentage Float       @default(0) @map("progress_percentage")
+  xpReward           Int         @default(0) @map("xp_reward")
+  pointsReward       Int         @default(0) @map("points_reward")
+  currencyReward     Int         @default(0) @map("currency_reward")
+  expiresAt          DateTime?   @map("expires_at")
+  completedAt        DateTime?   @map("completed_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  objectives   QuestObjective[]
+  deviceActions DeviceAction[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([expiresAt])
+  @@map("quests")
+}
+
+// Quest objectives
+model QuestObjective {
+  id          String    @id @default(cuid())
+  questId     String    @map("quest_id")
+  description String
+  type        String    // action, measurement, threshold
+  target      Float?
+  current     Float     @default(0)
+  unit        String?
+  completed   Boolean   @default(false)
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  quest Quest @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@map("quest_objectives")
+}
+
+// Achievement system
+model Achievement {
+  id             String   @id @default(cuid())
+  name           String
+  description    String?
+  category       String?
+  rarity         String   @default("common") // common, rare, epic, legendary
+  icon           String?
+  badgeIcon      String?  @map("badge_icon")
+  badgeColor     String?  @map("badge_color")
+  xpReward       Int      @default(0) @map("xp_reward")
+  pointsReward   Int      @default(0) @map("points_reward")
+  currencyReward Int      @default(0) @map("currency_reward")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  // Relations
+  userAchievements UserAchievement[]
+
+  @@map("achievements")
+}
+
+// User achievement progress
+model UserAchievement {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  achievementId String    @map("achievement_id")
+  progress      Float     @default(0)
+  completed     Boolean   @default(false)
+  unlockedAt    DateTime? @map("unlocked_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+// Smart device management
+model SmartDevice {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  deviceId          String?  @map("device_id") // External device ID
+  name              String
+  type              String   // thermostat, light, plug, etc.
+  brand             String?
+  model             String?
+  room              String?
+  isOnline          Boolean  @default(true) @map("is_online")
+  powerConsumption  Float    @default(0) @map("power_consumption") // Watts
+  energyEfficiency  Float    @default(80) @map("energy_efficiency") // Percentage
+  platform          String?  // philips_hue, nest, smartthings, etc.
+  platformData      Json?    @map("platform_data") // Platform-specific data
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  energyReadings EnergyReading[]
+  deviceActions DeviceAction[]
+
+  @@index([userId])
+  @@index([type])
+  @@index([isOnline])
+  @@map("smart_devices")
+}
+
+// Energy monitoring data
+model EnergyReading {
+  id               String      @id @default(cuid())
+  userId           String      @map("user_id")
+  deviceId         String?     @map("device_id")
+  timestamp        DateTime    @default(now())
+  powerConsumption Float       @map("power_consumption") // Watts
+  voltage          Float?
+  current          Float?
+  frequency        Float?
+  powerFactor      Float?      @map("power_factor")
+  energyConsumed   Float?      @map("energy_consumed") // kWh
+  cost             Float?      // Currency units
+  createdAt        DateTime    @default(now()) @map("created_at")
+
+  // Relations
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device SmartDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([timestamp])
+  @@index([deviceId, timestamp])
+  @@map("energy_readings")
+}
+
+// Device action logging
+model DeviceAction {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  deviceId     String    @map("device_id")
+  actionType   String    @map("action_type") // turn_on, turn_off, set_temperature
+  actionData   Json?     @map("action_data") // Action parameters
+  energyImpact Float?    @map("energy_impact") // Estimated impact
+  costImpact   Float?    @map("cost_impact") // Estimated cost impact
+  triggeredBy  String?   @map("triggered_by") // user, automation, quest
+  questId      String?   @map("quest_id")
+  executedAt   DateTime  @default(now()) @map("executed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device SmartDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  quest  Quest?      @relation(fields: [questId], references: [id], onDelete: SetNull)
+
+  @@map("device_actions")
+}
+
+// Environmental data
+model EnvironmentalData {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  location          String?
+  timestamp         DateTime @default(now())
+  temperature       Float?
+  humidity          Float?
+  airQualityIndex   Int?     @map("air_quality_index")
+  pm25              Float?   @map("pm25")
+  co2Level          Float?   @map("co2_level")
+  weatherCondition  String?  @map("weather_condition")
+  windSpeed         Float?   @map("wind_speed")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("environmental_data")
+}
+
+// User settings and preferences
+model UserSettings {
+  id           String   @id @default(cuid())
+  userId       String   @unique @map("user_id")
+  settingsData Json     @map("settings_data")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+// Daily game statistics
+model GameStatistics {
+  id                    String   @id @default(cuid())
+  userId                String   @map("user_id")
+  date                  DateTime @default(now())
+  totalEnergySaved      Float    @default(0) @map("total_energy_saved")
+  totalCo2Reduced       Float    @default(0) @map("total_co2_reduced")
+  totalCostSaved        Float    @default(0) @map("total_cost_saved")
+  questsCompleted       Int      @default(0) @map("quests_completed")
+  achievementsUnlocked  Int      @default(0) @map("achievements_unlocked")
+  deviceActions         Int      @default(0) @map("device_actions")
+  timeSpentMinutes      Int      @default(0) @map("time_spent_minutes")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+  @@map("game_statistics")
+}
